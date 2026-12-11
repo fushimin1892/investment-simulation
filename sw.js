@@ -3,7 +3,7 @@
 /* PWAオフラインキャッシュ用Service Worker。CDNのURLはCLAUDE.mdの方針通りバージョン固定のため、
    イミュータブルとみなしキャッシュ対象に含める。 */
 
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const CACHE_NAME = `asset-sim-${CACHE_VERSION}`;
 
 const CORE_ASSETS = [

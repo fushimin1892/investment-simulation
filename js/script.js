@@ -90,6 +90,13 @@ function requiredInitialP0(target, pmt, r, n) {
   return Math.max(0, (target - contributionsFv) / growth);
 }
 
+/* 上場株式・投資信託の譲渡益課税：所得税15% + 復興特別所得税0.315% + 住民税5% */
+const TAX_RATE = 0.20315;
+
+function taxOnProfit(profit) {
+  return Math.max(0, profit) * TAX_RATE;
+}
+
 /** 目標達成に必要な月数。達成不可能な場合は null を返す。 */
 function requiredMonths(target, p0, pmt, r) {
   if (p0 >= target) return 0;
@@ -117,18 +124,20 @@ function buildAccumulationSeries(p0, pmt, annualPercent, totalMonths) {
   const labels = [];
   const principal = [];
   const profit = [];
+  const net = [];
   points.forEach((m) => {
     const bal = compoundBalance(p0, pmt, r, m);
     const prin = p0 + pmt * m;
     labels.push(formatYearsMonths(m));
     principal.push(Math.round(prin));
     profit.push(Math.round(bal - prin));
+    net.push(Math.round(bal - taxOnProfit(bal - prin)));
   });
-  return { labels, principal, profit };
+  return { labels, principal, profit, net };
 }
 
 /** 取り崩しシミュレーション：運用を継続しながら毎月定額を取り崩す */
-function simulateWithdrawal({ balance, annualPercent, mode, monthlyWithdraw, years }) {
+function simulateWithdrawal({ balance, gainPercent, annualPercent, mode, monthlyWithdraw, years }) {
   const r = monthlyRate(annualPercent);
   const CAP_MONTHS = 1200; // 100年で打ち切り
 
@@ -145,26 +154,37 @@ function simulateWithdrawal({ balance, annualPercent, mode, monthlyWithdraw, yea
 
   const balances = [balance];
   const withdrawnCum = [0];
+  const netCum = [0];
   let b = balance;
+  let basis = balance * (1 - clamp(gainPercent, 0, 100) / 100);
   let cum = 0;
+  let net = 0;
   let depletedAt = null;
 
   for (let m = 1; m <= capMonths; m++) {
-    b = b * (1 + r) - pmt;
-    cum += pmt;
+    const before = b * (1 + r);
+    const sold = Math.min(pmt, before);
+    // 売却額のうち利益とみなすのは「1 - 取得額/時価」の割合で、取得額も売却割合だけ減る（平均取得単価方式）
+    const soldBasis = before > 0 ? basis * (sold / before) : 0;
+    basis -= soldBasis;
+    cum += sold;
+    net += sold - taxOnProfit(sold - soldBasis);
+    b = before - pmt;
     if (b <= 0) {
       b = 0;
       balances.push(b);
       withdrawnCum.push(cum);
+      netCum.push(net);
       depletedAt = m;
       break;
     }
     balances.push(b);
     withdrawnCum.push(cum);
+    netCum.push(net);
   }
 
   const perpetual = mode === "period" && depletedAt === null;
-  return { pmt, balances, withdrawnCum, depletedAt, perpetual };
+  return { pmt, balances, withdrawnCum, netCum, depletedAt, perpetual };
 }
 
 /* ===================== Chart.js セットアップ ===================== */
@@ -201,6 +221,17 @@ function createAccumulationChart(canvasId) {
           backgroundColor: "rgba(16, 185, 129, 0.5)",
           fill: "-1",
           stack: "total",
+          tension: 0.25,
+          pointRadius: 0,
+        },
+        {
+          label: "税引き後の資産額",
+          data: [],
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56, 189, 248, 0)",
+          borderDash: [6, 4],
+          fill: false,
+          stack: "net",
           tension: 0.25,
           pointRadius: 0,
         },
@@ -252,6 +283,16 @@ function createWithdrawChart(canvasId) {
           tension: 0.25,
           pointRadius: 0,
         },
+        {
+          label: "税引き後の累計受取額",
+          data: [],
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56, 189, 248, 0)",
+          borderDash: [6, 4],
+          fill: false,
+          tension: 0.25,
+          pointRadius: 0,
+        },
       ],
     },
     options: {
@@ -278,25 +319,29 @@ function updateAccumulationChart(chart, series) {
   chart.data.labels = series.labels;
   chart.data.datasets[0].data = series.principal;
   chart.data.datasets[1].data = series.profit;
+  chart.data.datasets[2].data = series.net;
   chart.update();
 }
 
-function downsampleMonthly(balances, withdrawnCum) {
+function downsampleMonthly(balances, withdrawnCum, netCum) {
   const lastIndex = balances.length - 1;
   const labels = [];
   const balArr = [];
   const cumArr = [];
+  const netArr = [];
   for (let m = 0; m <= lastIndex; m += 12) {
     labels.push(formatYearsMonths(m));
     balArr.push(Math.round(balances[m]));
     cumArr.push(Math.round(withdrawnCum[m]));
+    netArr.push(Math.round(netCum[m]));
   }
   if (lastIndex % 12 !== 0) {
     labels.push(formatYearsMonths(lastIndex));
     balArr.push(Math.round(balances[lastIndex]));
     cumArr.push(Math.round(withdrawnCum[lastIndex]));
+    netArr.push(Math.round(netCum[lastIndex]));
   }
-  return { labels, balArr, cumArr };
+  return { labels, balArr, cumArr, netArr };
 }
 
 /* ===================== タブごとの再計算 ===================== */
@@ -308,6 +353,12 @@ const charts = {
   initial: createAccumulationChart("chart-initial"),
   withdraw: createWithdrawChart("chart-withdraw"),
 };
+
+function showAfterTax(prefix, total, profit) {
+  const tax = taxOnProfit(profit);
+  document.getElementById(prefix + "-result-tax").textContent = formatYen(tax);
+  document.getElementById(prefix + "-result-net").textContent = formatYen(total - tax);
+}
 
 function recalcFuture() {
   const p0 = getNum("future-initial-num");
@@ -324,6 +375,7 @@ function recalcFuture() {
   document.getElementById("future-result-total").textContent = formatYen(fv);
   document.getElementById("future-result-principal").textContent = formatYen(principal);
   document.getElementById("future-result-profit").textContent = formatYen(profit);
+  showAfterTax("future", fv, profit);
 
   updateAccumulationChart(charts.future, buildAccumulationSeries(p0, pmt, ratePercent, n));
 }
@@ -344,6 +396,7 @@ function recalcMonthly() {
   document.getElementById("monthly-result-pmt").textContent = formatYen(pmt);
   document.getElementById("monthly-result-principal").textContent = formatYen(principal);
   document.getElementById("monthly-result-profit").textContent = formatYen(profit);
+  showAfterTax("monthly", fv, profit);
 
   updateAccumulationChart(charts.monthly, buildAccumulationSeries(p0, pmt, ratePercent, n));
 }
@@ -362,6 +415,8 @@ function recalcPeriod() {
     resultEl.textContent = "達成不可能";
     document.getElementById("period-result-principal").textContent = "-";
     document.getElementById("period-result-profit").textContent = "-";
+    document.getElementById("period-result-tax").textContent = "-";
+    document.getElementById("period-result-net").textContent = "-";
     return;
   }
 
@@ -372,6 +427,7 @@ function recalcPeriod() {
   resultEl.textContent = formatYearsMonths(n);
   document.getElementById("period-result-principal").textContent = formatYen(principal);
   document.getElementById("period-result-profit").textContent = formatYen(profit);
+  showAfterTax("period", fv, profit);
 
   updateAccumulationChart(charts.period, buildAccumulationSeries(p0, pmt, ratePercent, n));
 }
@@ -392,6 +448,7 @@ function recalcInitial() {
   document.getElementById("initial-result-p0").textContent = formatYen(p0);
   document.getElementById("initial-result-principal").textContent = formatYen(principal);
   document.getElementById("initial-result-profit").textContent = formatYen(profit);
+  showAfterTax("initial", fv, profit);
 
   updateAccumulationChart(charts.initial, buildAccumulationSeries(p0, pmt, ratePercent, n));
 }
@@ -404,6 +461,7 @@ function recalcWithdraw() {
 
   const result = simulateWithdrawal({
     balance,
+    gainPercent: getNum("withdraw-gain-num"),
     annualPercent: ratePercent,
     mode: withdrawMode,
     monthlyWithdraw: getNum("withdraw-monthly-num"),
@@ -411,6 +469,7 @@ function recalcWithdraw() {
   });
 
   const totalWithdrawn = result.withdrawnCum[result.withdrawnCum.length - 1];
+  const totalNet = result.netCum[result.netCum.length - 1];
 
   if (withdrawMode === "period") {
     const periodEl = document.getElementById("withdraw-result-period");
@@ -421,11 +480,15 @@ function recalcWithdraw() {
     document.getElementById("withdraw-result-amount").textContent = formatYen(result.pmt);
   }
   document.getElementById("withdraw-result-total").textContent = formatYen(totalWithdrawn);
+  document.getElementById("withdraw-result-tax").textContent = formatYen(totalWithdrawn - totalNet);
+  document.getElementById("withdraw-result-net").textContent = formatYen(totalNet);
+  document.getElementById("withdraw-result-net-monthly").textContent = formatYen(totalNet / (result.netCum.length - 1));
 
-  const { labels, balArr, cumArr } = downsampleMonthly(result.balances, result.withdrawnCum);
+  const { labels, balArr, cumArr, netArr } = downsampleMonthly(result.balances, result.withdrawnCum, result.netCum);
   charts.withdraw.data.labels = labels;
   charts.withdraw.data.datasets[0].data = balArr;
   charts.withdraw.data.datasets[1].data = cumArr;
+  charts.withdraw.data.datasets[2].data = netArr;
   charts.withdraw.update();
 }
 
@@ -452,6 +515,7 @@ bindPair("initial-rate-range", "initial-rate-num", recalcInitial);
 bindPair("initial-years-range", "initial-years-num", recalcInitial);
 
 bindPair("withdraw-balance-range", "withdraw-balance-num", recalcWithdraw);
+bindPair("withdraw-gain-range", "withdraw-gain-num", recalcWithdraw);
 bindPair("withdraw-rate-range", "withdraw-rate-num", recalcWithdraw);
 bindPair("withdraw-monthly-range", "withdraw-monthly-num", recalcWithdraw);
 bindPair("withdraw-years-range", "withdraw-years-num", recalcWithdraw);

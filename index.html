@@ -104,6 +104,8 @@
           <div class="result-row"><span>将来の運用資産額</span><strong id="future-result-total">-</strong></div>
           <div class="result-row"><span>元本合計</span><strong id="future-result-principal">-</strong></div>
           <div class="result-row"><span>運用益</span><strong id="future-result-profit">-</strong></div>
+          <div class="result-row"><span>税金（運用益の20.315%）</span><strong id="future-result-tax">-</strong></div>
+          <div class="result-row"><span>税引き後の資産額</span><strong id="future-result-net">-</strong></div>
         </div>
       </div>
 
@@ -160,6 +162,8 @@
           <div class="result-row"><span>必要毎月積立額</span><strong id="monthly-result-pmt">-</strong></div>
           <div class="result-row"><span>元本合計</span><strong id="monthly-result-principal">-</strong></div>
           <div class="result-row"><span>運用益</span><strong id="monthly-result-profit">-</strong></div>
+          <div class="result-row"><span>税金（運用益の20.315%）</span><strong id="monthly-result-tax">-</strong></div>
+          <div class="result-row"><span>税引き後の資産額</span><strong id="monthly-result-net">-</strong></div>
         </div>
       </div>
 
@@ -216,6 +220,8 @@
           <div class="result-row"><span>必要積立期間</span><strong id="period-result-years">-</strong></div>
           <div class="result-row"><span>元本合計</span><strong id="period-result-principal">-</strong></div>
           <div class="result-row"><span>運用益</span><strong id="period-result-profit">-</strong></div>
+          <div class="result-row"><span>税金（運用益の20.315%）</span><strong id="period-result-tax">-</strong></div>
+          <div class="result-row"><span>税引き後の資産額</span><strong id="period-result-net">-</strong></div>
         </div>
       </div>
 
@@ -272,6 +278,8 @@
           <div class="result-row"><span>必要初期投資額</span><strong id="initial-result-p0">-</strong></div>
           <div class="result-row"><span>元本合計</span><strong id="initial-result-principal">-</strong></div>
           <div class="result-row"><span>運用益</span><strong id="initial-result-profit">-</strong></div>
+          <div class="result-row"><span>税金（運用益の20.315%）</span><strong id="initial-result-tax">-</strong></div>
+          <div class="result-row"><span>税引き後の資産額</span><strong id="initial-result-net">-</strong></div>
         </div>
       </div>
 
@@ -306,6 +314,14 @@
         </div>
 
         <div class="field">
+          <label for="withdraw-gain">開始時の資産額のうち運用益の割合（%・税金の計算用）</label>
+          <div class="field-row">
+            <input type="range" id="withdraw-gain-range" min="0" max="100" step="1" value="0">
+            <input type="text" inputmode="numeric" class="input-num" id="withdraw-gain-num" min="0" max="100" step="1" value="0">
+          </div>
+        </div>
+
+        <div class="field">
           <label for="withdraw-rate">運用しながらの想定利回り（年率 %）</label>
           <div class="field-row">
             <input type="range" id="withdraw-rate-range" min="0" max="15" step="0.1" value="3">
@@ -333,6 +349,9 @@
           <div class="result-row" id="withdraw-result-row-period"><span>資産が尽きるまでの期間</span><strong id="withdraw-result-period">-</strong></div>
           <div class="result-row hidden" id="withdraw-result-row-amount"><span>毎月の取り崩し可能額</span><strong id="withdraw-result-amount">-</strong></div>
           <div class="result-row"><span>累計取り崩し額</span><strong id="withdraw-result-total">-</strong></div>
+          <div class="result-row"><span>税金の合計（利益分の20.315%）</span><strong id="withdraw-result-tax">-</strong></div>
+          <div class="result-row"><span>税引き後の累計受取額</span><strong id="withdraw-result-net">-</strong></div>
+          <div class="result-row"><span>税引き後の毎月の受取額（平均）</span><strong id="withdraw-result-net-monthly">-</strong></div>
         </div>
       </div>
 
@@ -350,7 +369,9 @@
 </main>
 
 <footer class="max-w-6xl mx-auto px-4 pb-10 text-slate-500 text-xs">
-  ※本シミュレーションは概算値です。実際の運用成果を保証するものではありません。
+  <p>※本シミュレーションは概算値です。実際の運用成果を保証するものではありません。</p>
+  <p class="mt-1">※税引き後の金額は、課税口座で運用益に20.315%（所得税・復興特別所得税15.315%、住民税5%）がかかる場合の試算です。積立は期間の最後に全額を売却、取り崩しは毎月の売却ごとに課税として計算し、配当への課税や他の損失との通算は含みません。NISA口座は非課税のため、税引き前の金額をご覧ください。</p>
+  <p class="mt-1">※目標金額は税引き前の金額として計算しています。</p>
 </footer>
 
 <script src="js/script.js"></script>
