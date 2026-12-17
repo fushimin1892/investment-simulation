@@ -3,8 +3,9 @@
 /* PWAオフラインキャッシュ用Service Worker。CDNのURLはCLAUDE.mdの方針通りバージョン固定のため、
    イミュータブルとみなしキャッシュ対象に含める。 */
 
-const CACHE_VERSION = "v3";
-const CACHE_NAME = `asset-sim-${CACHE_VERSION}`;
+const CACHE_VERSION = "v4";
+const CACHE_PREFIX = "asset-sim-";
+const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
 const CORE_ASSETS = [
   "./",
@@ -38,7 +39,8 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        // github.io には別のサイトの保存分もあるので、自分の古い分だけ消す
+        keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key))
       )
     ).then(() => self.clients.claim())
   );
